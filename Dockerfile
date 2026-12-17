@@ -13,7 +13,9 @@ RUN git config --system --add safe.directory '*'
 WORKDIR /app
 COPY memapp/requirements.txt /app/requirements.txt
 ARG PIP_INDEX_URL=
+ARG PIP_TRUSTED_HOST=
 RUN if [ -n "$PIP_INDEX_URL" ]; then pip config set global.index-url "$PIP_INDEX_URL"; fi \
+ && if [ -n "$PIP_TRUSTED_HOST" ]; then pip config set global.trusted-host "$PIP_TRUSTED_HOST"; fi \
  && pip install --no-cache-dir -r /app/requirements.txt
 COPY memapp/ /app/
 COPY --from=pibuild /usr/local/bin/node /usr/local/bin/node
