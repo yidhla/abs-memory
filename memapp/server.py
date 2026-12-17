@@ -67,7 +67,7 @@ def parse_md(p):
 def dump_md(meta, body):
     return "---\n" + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False) + "---\n\n" + body.rstrip() + "\n"
 
-FOLDER_WL = ("身体", "项目", "技术", "知识", "目标", "档案", "偏好与纪律", "事件", "设备", "Operit", "环境事实", "凭据")
+FOLDER_WL = ("身体", "项目", "技术", "知识", "目标", "档案", "偏好与纪律", "事件", "设备", "Operit", "环境事实", "凭据", "审批")
 
 FOLDER_MAP = {
     "技术笔记": "技术", "技术实践": "技术", "工作方法": "技术", "运维": "技术", "技巧": "技术",
