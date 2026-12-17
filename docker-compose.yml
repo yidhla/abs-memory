@@ -1,0 +1,30 @@
+services:
+  abs-memory:
+    build: .
+    image: abs-memory:local
+    container_name: abs-memory
+    restart: unless-stopped
+    ports:
+      - "8771:8771"
+      - "8772:8772"
+    volumes:
+      - ./data:/data
+      - ./index:/index
+      - ./inbox:/app/inbox
+      - ./secrets/intake_token:/opt/mem-mcp/intake_token:ro
+    environment:
+      # 记忆库配置（容器内路径）
+      - ABS_MEM_CONFIG=/app/config.json
+      # 写入面
+      - ABS_MEM_TOKEN_FILE=/opt/mem-mcp/intake_token
+      # 梦境（可选；不启用可留空）
+      - AI_GATEWAY=${AI_GATEWAY:-}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - DREAM_MODEL=${DREAM_MODEL:-}
+      # 向量检索（可选；两者都设才启用）
+      - ABS_MEM_EMBED_URL=${ABS_MEM_EMBED_URL:-}
+      - ABS_MEM_EMBED_MODEL=${ABS_MEM_EMBED_MODEL:-}
+      - ABS_MEM_VEC=${ABS_MEM_VEC:-1}
+      # 可选记录簿
+      - NOTE_URL=${NOTE_URL:-}
+      - NOTE_TOKEN=${NOTE_TOKEN:-}

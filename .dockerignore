@@ -1,0 +1,11 @@
+.git
+.gitignore
+.dockerignore
+__pycache__
+*.pyc
+*.bak-*
+data/
+index/
+secrets/
+.env
+*.sqlite

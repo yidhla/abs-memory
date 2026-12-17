@@ -1,0 +1,7 @@
+abs_memory 100000 n
+abs-memory 100000 n
+mem-mcp 100000 n
+mem_write 100000 n
+MCP 100000 n
+FTS5 100000 n
+jieba 100000 n

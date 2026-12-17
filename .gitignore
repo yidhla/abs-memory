@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+*.bak-*
+.env
+.venv/
+data/
+index/
+secrets/
+*.sqlite
+*.sqlite-*
+mem-app.tgz
