@@ -104,6 +104,8 @@ def _relocate(p, meta):
         base = DATA / "_作废"
     elif st == "archived":
         base = DATA / "_归档"
+    elif layer == "profile":
+        base = DATA / "profile"
     else:
         f = folder_norm(meta.get("folder"))
         base = (DATA / f) if f else (DATA / "_未分类")
@@ -501,7 +503,7 @@ def abs_memory_write(layer: str, type: str, title: str, content: str, folder: st
     _ses = [x.strip() for x in re.split(r"[,;\n]+", str(source_events or "")) if x.strip()]
     if _ses and layer != "profile":
         meta["source_events"] = _ses
-    d = (DATA / folder) if folder else (DATA / "_未分类")
+    d = (DATA / "profile") if layer == "profile" else ((DATA / folder) if folder else (DATA / "_未分类"))
     d.mkdir(parents=True, exist_ok=True)
     f = d / ("%s-%s.md" % (datetime.now().strftime("%Y%m%d"), slugify(t)))
     f.write_text(dump_md(meta, content), encoding="utf-8")
@@ -1431,7 +1433,7 @@ def abs_memory_import_bulk(records_json: str, commit: bool = True) -> str:
                     "tags": r.get("tags") or [], "folder": folder, "source": r.get("source") or "import",
                     "status": r.get("status") or "active",
                     "observed_at": datetime.now().strftime("%Y-%m-%d"), "updated_at": now_iso()}
-            d = (DATA / folder) if folder else (DATA / "_未分类")
+            d = (DATA / "profile") if layer == "profile" else ((DATA / folder) if folder else (DATA / "_未分类"))
             d.mkdir(parents=True, exist_ok=True)
             f = d / ("%s-%s-%s.md" % (datetime.now().strftime("%Y%m%d"), slugify(t)[:36], rid[:8]))
             f.write_text(dump_md(meta, r.get("content") or ""), encoding="utf-8")

@@ -159,7 +159,7 @@ def write_core(title, content, layer="", tags="", prov=None, folder="", type="",
     if layer != "profile" and _ses:
         meta["source_events"] = _ses
     _f = S.folder_norm(folder)
-    d = (S.DATA / _f) if _f else (S.DATA / "_未分类")
+    d = (S.DATA / "profile") if layer == "profile" else ((S.DATA / _f) if _f else (S.DATA / "_未分类"))
     d.mkdir(parents=True, exist_ok=True)
     f = d / ("%s-%s.md" % (datetime.now().strftime("%Y%m%d"), S.slugify(t)))
     f.write_text(S.dump_md(meta, content), encoding="utf-8")
