@@ -1,1 +1,11 @@
-{"data_dir": "/data", "index_path": "/index/index.sqlite", "git_ssh_command": "", "host": "0.0.0.0", "port": 8771}
+{
+  "data_dir": "/data",
+  "index_path": "/index/index.sqlite",
+  "git_ssh_command": "",
+  "host": "0.0.0.0",
+  "port": 8771,
+  "embed": {
+    "url": "http://10.10.10.130:52625/v1/embeddings",
+    "model": "embed-gemma:300m"
+  }
+}

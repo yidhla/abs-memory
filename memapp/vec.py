@@ -2,9 +2,9 @@
 """向量工具（检索与梦境共用一套实现）。
 
 索引库表 note_vecs(id TEXT PRIMARY KEY, h TEXT, v BLOB)，v 为 float32。
+配置：
+  config.json 的 embed 段（url = OpenAI 兼容 /v1/embeddings 完整地址、model = 模型名）；不设则关闭向量
 环境变量：
-  ABS_MEM_EMBED_URL    OpenAI 兼容 /v1/embeddings 地址；不设则关闭向量
-  ABS_MEM_EMBED_MODEL  嵌入模型名（设了 URL 也要设它）
   ABS_MEM_VEC=0        关闭向量（写入跳过、检索退回关键词）
   ABS_MEM_VEC_TIMEOUT  单次调用超时秒，默认 3
 """
@@ -12,8 +12,17 @@ import hashlib
 import json
 import os
 
-VEC_URL = os.environ.get("ABS_MEM_EMBED_URL", "").strip()
-VEC_MODEL = os.environ.get("ABS_MEM_EMBED_MODEL", "").strip()
+def _load_embed_cfg():
+    """嵌入模型配置在 config.json 的 embed 段（url/model）。"""
+    try:
+        p = os.environ.get("ABS_MEM_CONFIG", "/app/config.json")
+        with open(p, encoding="utf-8") as fh:
+            e = (json.load(fh) or {}).get("embed") or {}
+        return str(e.get("url") or "").strip(), str(e.get("model") or "").strip()
+    except Exception:
+        return "", ""
+
+VEC_URL, VEC_MODEL = _load_embed_cfg()
 VEC_ON = bool(VEC_URL and VEC_MODEL) and os.environ.get("ABS_MEM_VEC", "1").strip().lower() not in ("0", "false", "off", "no")
 try:
     VEC_TIMEOUT = float(os.environ.get("ABS_MEM_VEC_TIMEOUT", "3") or 3)

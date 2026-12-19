@@ -28,9 +28,21 @@ PI_HOME = os.environ.get('PI_HOME', '/opt/pi-home')
 PI_SCRIPT = os.environ.get('PI_SCRIPT', str(Path(PI_HOME) / 'dream.sh'))
 OUT = DATA / '_dream'
 PROG = OUT / 'progress.json'
-GW = os.environ.get('AI_GATEWAY', '').rstrip('/')
+def _ai_from_pi_models():
+    """模型配置单一来源：pi 的 models.json → providers.gw（baseUrl + models[0].id）。"""
+    p = Path(PI_HOME) / '.pi' / 'agent' / 'models.json'
+    try:
+        with open(p, encoding='utf-8') as fh:
+            gw = ((json.load(fh) or {}).get('providers') or {}).get('gw') or {}
+        url = str(gw.get('baseUrl') or '').rstrip('/')
+        ms = gw.get('models') or []
+        mid = str(ms[0].get('id') or '') if ms else ''
+        return url, mid
+    except Exception:
+        return '', ''
+
+GW, MODEL = _ai_from_pi_models()
 KEY = os.environ.get('AI_API_KEY', '').strip()
-MODEL = os.environ.get('DREAM_MODEL', '').strip()
 SKIP_DIR = ('_作废', '_归档')
 TOK = {'n': 0, 'calls': 0}
 
@@ -204,15 +216,14 @@ def collect_by_folder(prog, per_folder=12, only_folder=""):
 
 def call_ai(prompt, max_tokens=1600):
     if not GW:
-        raise SystemExit('缺少 AI_GATEWAY（OpenAI 兼容网关地址）')
+        raise SystemExit('缺少模型网关配置（models.json providers.gw.baseUrl）')
     if not KEY:
         raise SystemExit('缺少 AI_API_KEY（容器环境变量）')
     if not MODEL:
-        raise SystemExit('缺少 DREAM_MODEL（模型名）')
+        raise SystemExit('缺少模型配置（models.json providers.gw.models）')
     body = json.dumps({'model': MODEL, 'messages': [{'role': 'user', 'content': prompt}],
-                       'max_tokens': max_tokens, 'temperature': 0.2,
-                       'thinking': {'type': 'disabled'}}).encode()
-    req = urllib.request.Request(GW + '/v1/chat/completions', data=body, method='POST')
+                       'max_tokens': max_tokens, 'temperature': 0.2}).encode()
+    req = urllib.request.Request(GW + '/chat/completions', data=body, method='POST')
     req.add_header('Content-Type', 'application/json')
     req.add_header('User-Agent', 'dream/2.0')
     req.add_header('Authorization', 'Bearer ' + KEY)

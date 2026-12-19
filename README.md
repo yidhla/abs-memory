@@ -8,7 +8,7 @@
 
 - **一记忆一文件**：每条记忆是一个带 YAML frontmatter 的 `.md`，正文即内容，git 即版本历史。
 - **三层记忆**：`profile`（画像/常驻）、`knowledge`（可复用知识）、`history`（事件/过程）。
-- **检索**：SQLite FTS5 + jieba 中文切词；可选向量检索（`ABS_MEM_EMBED_URL` 配置 OpenAI 兼容 `/v1/embeddings` 服务）。
+- **检索**：SQLite FTS5 + jieba 中文切词；可选向量检索（`config.json` 的 `embed` 段配置 OpenAI 兼容 `/v1/embeddings` 服务）。
 - **对话溯源**：写入时可带一段当前对话，服务端原样归档并记录 `source_chat`（chat_id / msg_index / 哈希）；`knowledge` 可用 `source_events` 指回支撑事件。
 - **MCP 工具面**：`abs-memory` 一套只做记忆的工具，包含检索、读取、编辑、作废/归档、资源挂载、维护、整理报告等。
 - **HTTP 写入面（8772）**：`/write` 一次完成对话归档 + 写记忆；`/intake` 收佐证材料；`/assets/upload` 内容寻址收附件。
@@ -153,7 +153,10 @@ MCP 地址：`http://127.0.0.1:8771/mcp`（streamable-http）。工具名以 `ab
 `memapp/config.json`（可用 `ABS_MEM_CONFIG` 指向其他路径）：
 
 ```json
-{"data_dir": "/data", "index_path": "/index/index.sqlite", "git_ssh_command": "", "host": "0.0.0.0", "port": 8771}
+{"data_dir": "/data", "index_path": "/index/index.sqlite", "git_ssh_command": "", "host": "0.0.0.0", "port": 8771,
+ "embed": {"url": "http://10.10.10.130:52625/v1/embeddings", "model": "embed-gemma:300m"}}
+
+`embed` 段是向量嵌入配置：`url` 填 OpenAI 兼容的 `/v1/embeddings` 完整地址、`model` 填模型名；不设或为空则关闭向量。梦境（`dream.py` 的 `call_ai`）与 pi 共用同一份模型配置：`/opt/pi-home/.pi/agent/models.json` 的 `providers.gw`（`baseUrl` + `models[0].id`）。
 ```
 
 环境变量：
@@ -167,17 +170,13 @@ MCP 地址：`http://127.0.0.1:8771/mcp`（streamable-http）。工具名以 `ab
 | `ABS_MEM_TOKEN_FILE` | 写入面令牌文件 | `/opt/mem-mcp/intake_token` |
 | `ABS_MEM_WRITE_PORT` | 写入面端口 | `8772` |
 | `ABS_MEM_RO_PORT` | 只读 MCP 端口 | `8773` |
-| `ABS_MEM_EMBED_URL` | 向量 `/v1/embeddings` 完整地址（不设则关闭向量） | 空 |
-| `ABS_MEM_EMBED_MODEL` | 向量模型名（与 URL 同时设才启用） | 空 |
 | `ABS_MEM_VEC` | `0` 强制关闭向量 | `1` |
 | `ABS_MEM_VEC_TIMEOUT` | 向量调用超时（秒） | `3` |
 | `MEM_ASSET_SRC_TARGET` | 资源 `path` 返回里的目标主机标记 | `local` |
 | `MEM_ASSET_SRC_PREFIX` | 资源 `path` 返回的前缀 | 数据目录 |
 | `MEM_ASSET_UPLOAD_URL` | 资源上传地址提示 | `http://127.0.0.1:8772/assets/upload` |
 | `MEM_ASSET_TOKEN_FILE` | 资源上传令牌文件提示 | `/opt/mem-mcp/intake_token` |
-| `AI_GATEWAY` | 梦境/整理用 OpenAI 兼容网关地址（不含 `/v1`） | 空（启用梦境时必填） |
-| `AI_API_KEY` | 上述网关密钥 | 空 |
-| `DREAM_MODEL` | 梦境模型名 | 空 |
+| `AI_API_KEY` | 模型网关密钥（cron 跑梦境时由 `docker exec -e` 注入） | 空 |
 | `PI_HOME` / `PI_SCRIPT` | 可选的 pi 代理运行目录 / 脚本 | `/opt/pi-home` / `$PI_HOME/dream.sh` |
 | `NOTE_URL` / `NOTE_TOKEN` / `NOTE_SOCK` | 可选记录簿；`NOTE_URL` 为空则记录静默关闭 | 空 / - / `/run/logs-note.sock` |
 
@@ -232,7 +231,7 @@ source_chat:
 docker exec abs-memory python /app/dream.py --budget-minutes 10 --limit 12
 ```
 
-需要配置 `AI_GATEWAY`、`AI_API_KEY`、`DREAM_MODEL`；若启用 pi 代理审稿，则同时准备 `PI_HOME/dream.sh`。定时调度（cron 或容器外计划任务）由部署方自行添加，本仓库不内置自动调度。
+需要 `AI_API_KEY`（cron/调用方注入），模型与网关来自 `/opt/pi-home/.pi/agent/models.json` 的 `providers.gw`；若启用 pi 代理审稿，则同时准备 `PI_HOME/dream.sh`。定时调度（cron 或容器外计划任务）由部署方自行添加，本仓库不内置自动调度。
 
 ## 开发与升级
 
@@ -246,7 +245,7 @@ docker exec abs-memory python /app/dream.py --budget-minutes 10 --limit 12
 - `data/` 是你的私人记忆与对话归档，**不要**提交到公开仓库；本仓库的 `.gitignore` 已忽略 `data/`、`index/`、`secrets/`。
 - 写入面令牌是唯一门禁：请使用随机长串，别放进代码或聊天记录。
 - 服务默认对外监听 `8771/8772`，请放在可信内网/网关之后，不要直接暴露公网。
-- 本仓库不内置任何云服务密钥；`AI_GATEWAY` 等均通过环境变量注入。
+- 本仓库不内置任何云服务密钥；`AI_API_KEY` 由部署方在调用时注入。
 
 ## License
 

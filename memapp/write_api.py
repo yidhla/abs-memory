@@ -4,6 +4,7 @@
 POST /write          对话自动归档 + 写记忆
 POST /intake         收佐证材料（<chat_id>.md）
 POST /assets/upload  收对话附件（multipart，内容寻址落 data/assets/）
+POST /conv/raw       收/补齐 dsh 原始会话文件 session.v4.jsonl.zstd（逐字节原样）
 """
 import hashlib
 import os
@@ -76,6 +77,25 @@ async def write(request):
     except Exception as e:
         return JSONResponse({'ok': False, 'err': str(e)}, status_code=400)
     return JSONResponse(res, status_code=200 if res.get('ok') else 409)
+
+
+async def conv_raw(request):
+    """保存 dsh 原始会话文件字节（body: {chat_id, raw_zstd_b64, records?}）。"""
+    if not authed(request):
+        return JSONResponse({'ok': False, 'err': 'bad token'}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception as e:
+        return JSONResponse({'ok': False, 'err': 'parse: %s' % e}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({'ok': False, 'err': 'expect json object'}, status_code=400)
+    try:
+        rel, sha = memface.save_raw_session(
+            body.get('chat_id'), body.get('raw_zstd_b64'), body.get('records'))
+    except Exception as e:
+        return JSONResponse({'ok': False, 'err': str(e)}, status_code=400)
+    return JSONResponse({'ok': True, 'chat_id': body.get('chat_id'),
+                         'raw_zstd': rel, 'sha256': sha})
 
 
 async def intake(request):
@@ -240,6 +260,7 @@ def json_line(obj):
 
 
 app = Starlette(routes=[Route('/write', write, methods=['POST']),
+                        Route('/conv/raw', conv_raw, methods=['POST']),
                         Route('/intake', intake, methods=['POST']),
                         Route('/assets/upload', assets_upload, methods=['POST']),
                         Route('/assets/register', assets_register, methods=['POST'])])

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """abs-memory 精简工具面 + 对话自动归档写入核心（复用 server.py 底层实现）"""
-import re, hashlib, difflib, json, os
+import re, hashlib, difflib, json, os, base64
 from datetime import datetime
 from mcp.server.fastmcp import FastMCP
 import server as S
@@ -74,6 +74,56 @@ def ingest_chat(chat_id, chat_title, messages, created_at="", updated_at=""):
                                       message_count=n)
     rp = _raw_save(f, messages)
     return f, action, changed, body, n, str(rp.relative_to(S.DATA)), rp.name
+
+
+def _raw_zstd_path(chat_id):
+    """原始会话 zstd 归档位置：与对应 .md 同目录（<chat_id>.session.v4.jsonl.zstd）。"""
+    f = S.conv_find(chat_id)
+    if f:
+        return f.with_suffix(".session.v4.jsonl.zstd")
+    return S.conv_root() / datetime.now().strftime("%Y-%m") / (chat_id + ".session.v4.jsonl.zstd")
+
+
+def save_raw_session(chat_id, raw_b64, records=None):
+    """保存 dsh 原始会话文件字节（逐字节原样，不解析不加工）。
+    返回 (相对路径, sha256)。records 给定时做“条数不得减少”保护。"""
+    chat_id = (chat_id or "").strip()
+    if not re.match(r"^[0-9A-Za-z._-]{1,80}$", chat_id):
+        raise ValueError("chat_id 非法：" + str(chat_id))
+    if not raw_b64:
+        raise ValueError("raw_zstd_b64 为空")
+    try:
+        data = base64.b64decode(raw_b64, validate=True)
+    except Exception:
+        raise ValueError("raw_zstd_b64 不是合法 base64")
+    if not data:
+        raise ValueError("原始会话字节为空")
+    if not data.startswith(b"\x28\xb5\x2f\xfd"):
+        raise ValueError("不是 dsh 原始会话文件（缺 zstd magic 28 b5 2f fd）")
+    p = _raw_zstd_path(chat_id)
+    mp = p.with_name(p.name + ".meta.json")
+    old_records = None
+    if mp.exists():
+        try:
+            old_records = int(json.loads(mp.read_text(encoding="utf-8")).get("records") or 0)
+        except Exception:
+            old_records = None
+    if records is not None:
+        try:
+            records = int(records)
+        except Exception:
+            raise ValueError("records 必须是整数")
+        if old_records and old_records > records:
+            raise ValueError("原始会话归档已有 %d 条记录，本次只有 %d 条（疑似取不全），拒绝覆盖" % (old_records, records))
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".part")
+    tmp.write_bytes(data)
+    tmp.replace(p)
+    sha = hashlib.sha256(data).hexdigest()
+    meta = {"chat_id": chat_id, "file": p.name, "bytes": len(data), "records": records,
+            "sha256": sha, "updated_at": S.now_iso() if hasattr(S, "now_iso") else datetime.now().isoformat(timespec="seconds")}
+    mp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    return str(p.relative_to(S.DATA)), sha
 
 
 def _seg_text(seg):
@@ -186,6 +236,13 @@ def handle_write(payload):
         chat_id, payload.get("chat_title"), msgs,
         payload.get("created_at", ""), payload.get("updated_at", ""))
 
+    # 原始会话文件字节（dsh session.v4.jsonl.zstd 逐字节原样归档）
+    raw_zstd_rel = ""
+    raw_zstd_sha = ""
+    if payload.get("raw_zstd_b64"):
+        raw_zstd_rel, raw_zstd_sha = save_raw_session(
+            chat_id, payload.get("raw_zstd_b64"), payload.get("raw_zstd_records"))
+
     # 附件侧车：本轮上传的附件映射落成同名 .assets.json（md 原文一字不改）
     _atts = payload.get("assets") or []
     if isinstance(_atts, list) and _atts:
@@ -203,7 +260,8 @@ def handle_write(payload):
     prov = {"source_chat": {"id": chat_id, "title": payload.get("chat_title") or "",
                            "date": (payload.get("created_at") or "")[:10],
                            "msg_index": idx, "doc_sha256": doc_sha,
-                           "messages_sha256": raw_sha, "raw": raw_rel}}
+                           "messages_sha256": raw_sha, "raw": raw_rel,
+                           "raw_zstd": raw_zstd_rel, "raw_zstd_sha256": raw_zstd_sha}}
     res = write_core(payload.get("title"), payload.get("content"),
                      payload.get("layer", ""), payload.get("tags", ""), prov,
                      payload.get("folder", ""), payload.get("type", ""),
@@ -213,7 +271,8 @@ def handle_write(payload):
            "path": res["path"], "git": res.get("git", ""),
            "conv": action, "messages": nmsg, "round": idx,
            "doc_sha": doc_sha,
-           "raw": raw_rel}
+           "raw": raw_rel,
+           "raw_zstd": raw_zstd_rel, "raw_zstd_sha": raw_zstd_sha}
     if res["status"] == "dup":
         out["err"] = "已存在同标题记忆 id=%s，请用 abs_memory_edit(action=update) 更新" % res["id"]
     return out
